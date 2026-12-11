@@ -9,6 +9,7 @@ import { CartDrawer } from "@/components/cart/CartDrawer";
 import { constructMetadata, constructOrganizationJsonLd } from "@/lib/seo";
 import { getNavigation } from "@/lib/navigation";
 import { JsonLd } from "@/components/seo/JsonLd";
+import { MotionProvider } from "@/components/motion/MotionProvider";
 import "./globals.css";
 
 /**
@@ -39,23 +40,34 @@ export default async function RootLayout({
     <html lang="en" className={poppins.variable}>
       <head>
         <JsonLd data={orgJsonLd} />
+        {/*
+          The scroll reveals render their hidden state on the server, so a
+          visitor whose client bundle never arrives would be shown an empty
+          page. This rule reaches exactly those visitors and hands them the
+          finished state instead.
+        */}
+        <noscript>
+          <style>{"[data-reveal]{opacity:1!important;transform:none!important}"}</style>
+        </noscript>
       </head>
       {/* Ivory page background, generous white space, no textures (guidelines p.2) */}
       <body className="min-h-screen flex flex-col bg-white text-charcoal-950 font-sans font-normal antialiased">
-        <WishlistProvider>
-          <CartProvider>
-            <ChromeGate>
-              <Header categories={categories} collections={collections} />
-            </ChromeGate>
-            <main id="main-content" tabIndex={-1} className="flex-grow focus:outline-none relative">
-              {children}
-            </main>
-            <ChromeGate>
-              <CartDrawer />
-              <Footer />
-            </ChromeGate>
-          </CartProvider>
-        </WishlistProvider>
+        <MotionProvider>
+          <WishlistProvider>
+            <CartProvider>
+              <ChromeGate>
+                <Header categories={categories} collections={collections} />
+              </ChromeGate>
+              <main id="main-content" tabIndex={-1} className="flex-grow focus:outline-none relative">
+                {children}
+              </main>
+              <ChromeGate>
+                <CartDrawer />
+                <Footer />
+              </ChromeGate>
+            </CartProvider>
+          </WishlistProvider>
+        </MotionProvider>
       </body>
     </html>
   );

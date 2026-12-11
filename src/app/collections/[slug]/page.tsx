@@ -1,7 +1,8 @@
 import React from "react";
 import { notFound } from "next/navigation";
 import Link from "next/link";
-import { getCollectionBySlug, getCatalogueProducts } from "@/lib/catalogue";
+import { getCollectionBySlug, getCataloguePage, LISTING_PAGE_SIZE } from "@/lib/catalogue";
+import { listingFiltersFromParams } from "@/lib/listingFilters";
 import { CollectionExperience } from "@/components/catalogue/CollectionExperience";
 import { ListingBanner } from "@/components/catalogue/ListingBanner";
 import { JsonLd } from "@/components/seo/JsonLd";
@@ -17,12 +18,7 @@ interface CollectionPageProps {
   params: Promise<{
     slug: string;
   }>;
-  searchParams: Promise<{
-    metal?: string;
-    sort?: "featured" | "price_asc" | "price_desc" | "newest";
-    inStock?: string;
-    q?: string;
-  }>;
+  searchParams: Promise<Record<string, string | undefined>>;
 }
 
 export async function generateMetadata({ params }: CollectionPageProps) {
@@ -51,14 +47,16 @@ export default async function CollectionDetailPage({
     notFound();
   }
 
-  // Multi-axis filtering & URL state persistence (S02)
-  const products = await getCatalogueProducts({
+  // Multi-axis filtering & URL state persistence (S02). One pipeline serves
+  // the filters now: the page asks for the filtered first twelve pieces and
+  // CollectionExperience scrolls the rest in from /api/products.
+  const page = await getCataloguePage({
     collectionSlug: slug,
-    metal: sParams.metal,
-    sort: sParams.sort,
-    inStockOnly: sParams.inStock === "true",
-    search: sParams.q,
+    filters: listingFiltersFromParams({ get: (k) => sParams[k] ?? null }),
+    offset: 0,
+    limit: LISTING_PAGE_SIZE,
   });
+  const products = page.products;
 
   const canonicalUrl = `${SITE_URL}/collections/${collection.slug}`;
   const collectionJsonLd = constructCollectionJsonLd(collection, products, canonicalUrl);
@@ -92,13 +90,18 @@ export default async function CollectionDetailPage({
         description={collection.description}
         imageUrl={collection.bannerImageUrl}
         eyebrow={breadcrumb}
-        meta={`${products.length} ${products.length === 1 ? "piece" : "pieces"}`}
+        meta={`${page.total} ${page.total === 1 ? "piece" : "pieces"}`}
         priority
       />
 
       {/* Collection Experience with Modern Filters & Product Grid */}
       <div className="max-w-8xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-14">
-        <CollectionExperience collection={collection} initialProducts={products} />
+        <CollectionExperience
+          collection={collection}
+          initialProducts={page.products}
+          initialTotal={page.total}
+          collectionSlug={collection.slug}
+        />
       </div>
     </div>
   );

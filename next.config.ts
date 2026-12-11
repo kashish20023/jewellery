@@ -13,6 +13,14 @@ const storagePublicHost = (() => {
 // so the allowance is scoped to this account's cloud name rather than the host.
 const cloudinaryCloud = process.env.CLOUDINARY_CLOUD_NAME?.trim() || null;
 
+// `next dev` serves React Refresh, whose runtime evaluates a string of
+// JavaScript, and talks to the compiler over a websocket. Both are refused by
+// the production CSP, and a refused script-src kills the whole client bundle:
+// the storefront still renders its server HTML but nothing hydrates, so menus,
+// search and the bag stop responding. The two allowances below are therefore
+// scoped to development and never reach a deployed build.
+const isDev = process.env.NODE_ENV !== "production";
+
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   images: {
@@ -61,13 +69,14 @@ const nextConfig: NextConfig = {
             key: "Content-Security-Policy",
             value: [
               "default-src 'self'",
-              "script-src 'self' 'unsafe-inline' https://checkout.razorpay.com",
+              `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""} https://checkout.razorpay.com`,
               "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
               "font-src 'self' https://fonts.gstatic.com data:",
               "img-src 'self' data: blob: https://images.unsplash.com" +
                 (cloudinaryCloud ? " https://res.cloudinary.com" : "") +
                 (storagePublicHost ? ` https://${storagePublicHost}` : ""),
-              "connect-src 'self' https://api.razorpay.com https://lumberjack.razorpay.com",
+              "connect-src 'self' https://api.razorpay.com https://lumberjack.razorpay.com" +
+                (isDev ? " ws://localhost:* ws://127.0.0.1:*" : ""),
               "frame-src https://api.razorpay.com https://checkout.razorpay.com",
               "object-src 'none'",
               "base-uri 'self'",

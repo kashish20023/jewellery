@@ -94,6 +94,38 @@ Two separate axes, decided with the owner:
 - Collections are deliberately **not** hardcoded into the header any more. The previous navbar hardcoded one collection link (`/collections/bridal-connoisseur`) and eight category links; both are now generated.
 - Deleting a collection removes its product tags only — never the products. Archiving is offered as the reversible option.
 
+### 2.2 Animation library — Motion, not CSS alone (2026-12-01)
+
+**Decision.** The storefront's interactive motion is built on **Motion 12.43** (`motion`, the package formerly published as `framer-motion`), wrapped in a small local layer under `src/components/motion/`. Owner request, 2026-12-01: make the site feel interactive and attractive using the best available animation library.
+
+**Why a library at all.** The site already had a CSS motion layer, and it stays — it covers hover zooms, the shimmer, the ticker and the hero entrance perfectly well. What CSS cannot do is animate an element *out* before React unmounts it, animate to an unknown height, or glide a grid into new positions after a filter changes. Those are the three things that make a storefront feel responsive rather than merely decorated, and all three need a presence-aware runtime.
+
+**What was ruled out.** A hand-rolled `IntersectionObserver` reveal already existed (`TatvadhanReveal`) and still works, but it cannot animate exits and duplicates what Motion gives for free. Scroll-driven CSS (`animation-timeline: view()`) would have been free of JavaScript but is still unsupported in Safari, which is a large share of Indian mobile traffic.
+
+**Constraints the implementation must keep.**
+1. **Nothing may depend on JavaScript to be readable.** A reveal renders its hidden state on the server, so a `<noscript>` rule in the root layout forces `[data-reveal]` visible. This is not theoretical: a CSP bug on 2026-11-30 killed the entire client bundle and left the server HTML as the only thing on screen.
+2. **Reduced motion must mean visible, not hidden.** Motion answers `prefers-reduced-motion` by declining to animate opacity and transform, which would strand a reveal where it started. A matching `@media (prefers-reduced-motion: reduce)` rule in `globals.css` forces the finished state.
+3. **No transform on a wrapper that contains fixed overlays.** The page transition in `src/app/template.tsx` is CSS and animates opacity only; a transform there would re-anchor the cart drawer, the zoom gallery and the mobile menu to the page instead of the viewport.
+4. **Money and policy rendering are untouched.** Motion wraps presentation only; no animated component reads or derives a price.
+
+**Cost.** One shared chunk of roughly 44 kB gzipped, loaded on every page because the header uses it. The listing grid's `layout` reflow is what requires Motion's fuller feature set; dropping it would allow a build at about half the size. Kept, because filtering is the main thing a visitor does on a collection page.
+
+---
+
+### 2.3 Catalogue pagination — offset pages over one in-memory pipeline (2026-12-01)
+
+**Decision.** Listings paint twelve pieces and infinite-scroll the rest from `GET /api/products` (`offset`/`limit` + the listing URL's own filter parameters; limit clamped to 48). The server slices in memory after running the shared filter pipeline (`src/lib/listingFilters.ts`) over one catalogue query, rather than pushing filtering and variant-derived price sorting into SQL.
+
+**Why in-memory.** The PRD caps the catalogue at ~100 parent products, and sorting by a card's "from" price is a cross-variant derivation that SQL would need a denormalised column or raw queries to match. At this scale the pagination problem is first-paint payload (~276 kB of embedded product JSON → ~37 kB), not query throughput. If the catalogue cap is ever lifted, this is the function to revisit — the API contract (`offset`, `limit`, `total`, `hasMore`) would survive a SQL implementation unchanged.
+
+**Invariants.**
+1. **One pipeline, both sides.** The client runs the same `filterListingEntries` over its loaded pages that the server runs to cut them; an offset must mean the same piece on both sides or pages skip and repeat.
+2. **Deterministic base order.** The catalogue query orders `createdAt desc, id asc`; "Featured" then stably leads with bestsellers (as the homepage always has). Unordered Postgres results are not stable across requests and would corrupt offsets.
+3. **No price leaks at the new boundary.** Everything the endpoint returns has passed `toPublicProductDto`; `tests/integration/products-api.test.ts` scans every returned variant for the redaction.
+4. **URL remains the source of truth.** Filter changes re-render the server page for page 1; the API serves pages 2+ only. Back/forward re-sync the controls from the URL.
+
+---
+
 ## 3. Explicitly Excluded Scope
 
 The following features are **strictly out of scope** for this release unless authorized via formal change request:
@@ -118,9 +150,10 @@ The following items are required from the client. Development will proceed throu
 - [x] **Brand Font**: **Cormorant Garamond** (headings) + **Jost** (body, buttons, labels) per brand guidelines p.7. Replaces the earlier Poppins choice.
 
 ### 4.2 Product Media & Catalogue Data
-- [ ] **Product Catalogue**: CSV or spreadsheet with parent products, SKU codes, metal purities (14K/18K/22K), diamond/gemstone carats, weight in grams.
-- [ ] **High-Resolution Photography**: Front view, angle view, model/scale shot, macro craftsmanship shot, certificate photo per product (up to 6 images).
-- [ ] **Certification Claims**: Exact wording and documentation of BIS Hallmarking, IGI/GIA diamond certifications.
+- [x] **High-Resolution Photography**: 112 photographs received 2026-11-29 and imported 2026-11-30 as 96 pieces. Originals in `source-photography/` (gitignored); delivery copies on Cloudinary under `chudiwalas/products/<slug>/<n>`. Three video files (2 MP4, 1 MOV) were **not** imported — `ProductMedia` holds images only.
+- [ ] **Product Catalogue Data**: still outstanding — SKU codes, metal purity per piece, carat weights, gross weight in grams. Titles, materials and stone descriptions currently in `scripts/local-catalogue.ts` were written from the photographs, so the stone names are visual identifications and need the atelier's confirmation.
+- [ ] **Prices**: **indicative placeholders**, agreed with the owner on 2026-11-30 in the absence of a price list. They are plausible per piece but are not atelier figures, and are publicly visible on the storefront until replaced. Edit them in the admin portal, or in `scripts/local-catalogue.ts` followed by `pnpm catalogue:import`.
+- [ ] **Certification Claims**: Exact wording and documentation of BIS Hallmarking, IGI/GIA diamond certifications. Left blank on every imported piece rather than invented; the homepage trust band still claims hallmarking and certification generally.
 
 ### 4.3 Business Configuration & Thresholds
 - [ ] **WhatsApp Concierge Number**: Official international digits-only phone number (e.g., `919876543210`).

@@ -13,6 +13,8 @@ import {
   HelpCircle,
   X,
 } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
+import { QUICK } from "@/components/motion/tokens";
 
 export function FaqExperience() {
   const [selectedCategory, setSelectedCategory] = useState<string>("all");
@@ -126,11 +128,25 @@ export function FaqExperience() {
                   </div>
                 </button>
 
-                {isOpen && (
-                  <div className="px-6 pb-6 pt-1 text-sm text-stone-600  leading-relaxed border-t border-stone-100/80 animate-in fade-in duration-200">
-                    <p>{faq.answer}</p>
-                  </div>
-                )}
+                {/*
+                  The answer slides its own height open. The previous
+                  `animate-in fade-in` classes came from a Tailwind plugin this
+                  project does not install, so the panel was in fact snapping
+                  open and shifting everything below it with no transition.
+                */}
+                <AnimatePresence initial={false}>
+                  {isOpen && (
+                    <motion.div
+                      className="overflow-hidden border-t border-stone-100/80"
+                      initial={{ height: 0, opacity: 0 }}
+                      animate={{ height: "auto", opacity: 1 }}
+                      exit={{ height: 0, opacity: 0 }}
+                      transition={QUICK}
+                    >
+                      <p className="px-6 pb-6 pt-4 text-sm text-stone-600 leading-relaxed">{faq.answer}</p>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
               </div>
             );
           })

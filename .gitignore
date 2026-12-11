@@ -41,3 +41,6 @@ next-env.d.ts
 
 # vercel cli
 .vercel
+
+# Original camera-resolution photography: imported to Cloudinary by scripts/import-local-catalogue.ts
+/source-photography/

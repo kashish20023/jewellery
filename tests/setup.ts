@@ -45,3 +45,37 @@ if (typeof window !== "undefined") {
     (window as any).localStorage = storageMock;
   }
 }
+
+/**
+ * jsdom ships no IntersectionObserver, which the scroll-reveal wrappers in
+ * src/components/motion/ rely on. The stub reports every observed element as
+ * in view immediately, so a component under test renders in its finished state
+ * instead of waiting for a viewport event that can never arrive.
+ */
+if (typeof window !== "undefined" && !("IntersectionObserver" in window)) {
+  class IntersectionObserverStub implements IntersectionObserver {
+    readonly root: Element | Document | null = null;
+    readonly rootMargin: string = "";
+    readonly thresholds: ReadonlyArray<number> = [0];
+
+    constructor(private readonly callback: IntersectionObserverCallback) {}
+
+    observe(target: Element) {
+      this.callback(
+        [{ isIntersecting: true, intersectionRatio: 1, target } as IntersectionObserverEntry],
+        this
+      );
+    }
+
+    unobserve() {}
+    disconnect() {}
+    takeRecords(): IntersectionObserverEntry[] {
+      return [];
+    }
+  }
+
+  (window as unknown as { IntersectionObserver: unknown }).IntersectionObserver =
+    IntersectionObserverStub;
+  (globalThis as unknown as { IntersectionObserver: unknown }).IntersectionObserver =
+    IntersectionObserverStub;
+}

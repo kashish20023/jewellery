@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 import React from "react";
 import { describe, it, expect, vi } from "vitest";
-import { render, screen, fireEvent, within } from "@testing-library/react";
+import { render, screen, fireEvent, within, waitFor } from "@testing-library/react";
 import { Header } from "@/components/layout/Header";
 import { WishlistProvider } from "@/components/wishlist/WishlistContext";
 import { CartProvider } from "@/components/cart/CartContext";
@@ -31,28 +31,28 @@ function renderHeader(collections = COLLECTIONS) {
 describe("Header navigation menus (Category / Collections)", () => {
   it("keeps both mega menus closed until the trigger is used", () => {
     renderHeader();
-    const trigger = screen.getByRole("button", { name: "Category" });
+    const trigger = screen.getByRole("button", { name: "Shop by category" });
     expect(trigger).toHaveAttribute("aria-expanded", "false");
-    expect(screen.queryByText("Shop by category")).not.toBeInTheDocument();
+    expect(document.getElementById("nav-panel-category")).toBeNull();
   });
 
   it("lists every registered category under the Category menu", () => {
     renderHeader();
-    fireEvent.click(screen.getByRole("button", { name: "Category" }));
+    fireEvent.click(screen.getByRole("button", { name: "Shop by category" }));
 
-    expect(screen.getByText("Shop by category")).toBeInTheDocument();
+    expect(document.getElementById("nav-panel-category")).not.toBeNull();
     for (const category of CATEGORIES) {
       const link = screen.getByRole("link", { name: category.label });
       expect(link).toHaveAttribute("href", `/shop?category=${category.slug}`);
     }
-    expect(screen.getByRole("button", { name: "Category" })).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("button", { name: "Shop by category" })).toHaveAttribute("aria-expanded", "true");
   });
 
   it("lists the admin's collections under the Collections menu", () => {
     renderHeader();
-    fireEvent.click(screen.getByRole("button", { name: "Collections" }));
+    fireEvent.click(screen.getByRole("button", { name: "Shop by collection" }));
 
-    expect(screen.getByText("Shop by collection")).toBeInTheDocument();
+    expect(document.getElementById("nav-panel-collections")).not.toBeNull();
     expect(screen.getByRole("link", { name: "Royal Polki Heritage" })).toHaveAttribute(
       "href",
       "/collections/royal-polki-heritage"
@@ -64,21 +64,24 @@ describe("Header navigation menus (Category / Collections)", () => {
     expect(screen.getByRole("link", { name: /all collections/i })).toHaveAttribute("href", "/collections");
   });
 
-  it("opens one menu at a time and closes on Escape", () => {
+  it("opens one menu at a time and closes on Escape", async () => {
     renderHeader();
-    fireEvent.click(screen.getByRole("button", { name: "Category" }));
-    fireEvent.click(screen.getByRole("button", { name: "Collections" }));
+    fireEvent.click(screen.getByRole("button", { name: "Shop by category" }));
+    fireEvent.click(screen.getByRole("button", { name: "Shop by collection" }));
 
-    expect(screen.queryByText("Shop by category")).not.toBeInTheDocument();
-    expect(screen.getByText("Shop by collection")).toBeInTheDocument();
+    // Both menus share one panel, so switching swaps the contents outright.
+    expect(document.getElementById("nav-panel-category")).toBeNull();
+    expect(document.getElementById("nav-panel-collections")).not.toBeNull();
 
+    // Closing, by contrast, plays the panel's exit: the markup stays in the
+    // tree until it has finished travelling, hence the wait.
     fireEvent.keyDown(window, { key: "Escape" });
-    expect(screen.queryByText("Shop by collection")).not.toBeInTheDocument();
+    await waitFor(() => expect(document.getElementById("nav-panel-collections")).toBeNull());
   });
 
   it("falls back to a browse link when no collection is published", () => {
     renderHeader([]);
-    fireEvent.click(screen.getByRole("button", { name: "Collections" }));
+    fireEvent.click(screen.getByRole("button", { name: "Shop by collection" }));
     expect(screen.getByText(/no collections are published yet/i)).toBeInTheDocument();
   });
 
@@ -93,7 +96,7 @@ describe("Header navigation menus (Category / Collections)", () => {
     const categoryNav = screen.getByRole("navigation", { name: "Categories" });
     expect(categoryNav.querySelectorAll("a")).toHaveLength(CATEGORIES.length);
 
-    fireEvent.click(within(drawer).getByRole("button", { name: "Collections" }));
+    fireEvent.click(within(drawer).getByRole("button", { name: "Shop by collection" }));
     const collectionsNav = screen.getByRole("navigation", { name: "Collections" });
     // One link per collection, plus "All collections".
     expect(collectionsNav.querySelectorAll("a")).toHaveLength(COLLECTIONS.length + 1);

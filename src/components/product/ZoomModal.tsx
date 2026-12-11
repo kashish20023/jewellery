@@ -4,6 +4,8 @@ import React, { useEffect, useRef, useState, useCallback } from "react";
 import { PublicMediaDto } from "@/lib/types";
 import { ImageWithFallback } from "../common/ImageWithFallback";
 import { X, ChevronLeft, ChevronRight, ZoomIn, ZoomOut } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
+import { ENTER, QUICK } from "@/components/motion/tokens";
 
 export interface ZoomModalProps {
   isOpen: boolean;
@@ -110,17 +112,28 @@ export function ZoomModal({
     }
   };
 
-  if (!isOpen || media.length === 0) return null;
-
   const activeMedia = media[currentIndex] || media[0];
 
+  /*
+    The gallery grows out of the page rather than cutting to it, which keeps the
+    link between the thumbnail that was clicked and the full photograph. Only
+    the backdrop and this one scale step are animated: the photograph itself
+    must reach its final size immediately so there is nothing to wait for
+    before the detail of the setting can be examined.
+  */
   return (
-    <div
+    <AnimatePresence>
+      {isOpen && activeMedia && (
+    <motion.div
       ref={modalRef}
       role="dialog"
       aria-modal="true"
       aria-label={`High-resolution craftsmanship zoom view for ${productTitle}`}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-charcoal-950/95 backdrop-blur-md select-none transition-opacity duration-300 ease-out"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-charcoal-950/95 backdrop-blur-md select-none"
+      initial={{ opacity: 0, scale: 0.97 }}
+      animate={{ opacity: 1, scale: 1 }}
+      exit={{ opacity: 0, scale: 0.97 }}
+      transition={ENTER}
     >
       {/* Top Header Bar */}
       <div className="absolute top-0 inset-x-0 h-16 px-6 flex items-center justify-between text-ivory-100 z-20 bg-gradient-to-b from-charcoal-950/80 to-transparent">
@@ -177,15 +190,28 @@ export function ZoomModal({
           style={{ transform: `scale(${scale}) translateZ(0)` }}
           onClick={() => setScale((s) => (s > 1 ? 1 : 2))}
         >
-          <ImageWithFallback
-            src={activeMedia.url}
-            alt={activeMedia.altText || productTitle}
-            fallbackTitle={productTitle}
-            fill
-            sizes="100vw"
-            priority
-            className="object-contain"
-          />
+          {/* Keyed on the photograph, so stepping through the set dissolves
+              from one to the next instead of flashing white between loads. */}
+          <AnimatePresence mode="popLayout" initial={false}>
+            <motion.div
+              key={activeMedia.id}
+              className="absolute inset-0"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={QUICK}
+            >
+              <ImageWithFallback
+                src={activeMedia.url}
+                alt={activeMedia.altText || productTitle}
+                fallbackTitle={productTitle}
+                fill
+                sizes="100vw"
+                priority
+                className="object-contain"
+              />
+            </motion.div>
+          </AnimatePresence>
         </div>
       </div>
 
@@ -240,6 +266,8 @@ export function ZoomModal({
           ))}
         </div>
       )}
-    </div>
+    </motion.div>
+      )}
+    </AnimatePresence>
   );
 }

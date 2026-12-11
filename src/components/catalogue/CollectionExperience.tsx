@@ -1,10 +1,16 @@
 "use client";
 
-import React, { useState, useMemo, useTransition, useEffect } from "react";
+import React, { useState, useMemo, useTransition, useEffect, useRef, useCallback } from "react";
 import { useRouter, useSearchParams, usePathname } from "next/navigation";
-import { PublicProductDto, PublicCollectionDto, PublicVariantDto } from "@/lib/types";
+import { PublicProductDto, PublicCollectionDto } from "@/lib/types";
 import { ProductCard } from "@/components/product/ProductCard";
-import { cardPrice, variantHref, isPublicEligible } from "@/lib/variants";
+import { variantHref } from "@/lib/variants";
+import {
+  filterListingEntries,
+  listingFiltersToParams,
+  LISTING_PAGE_SIZE,
+  type ListingFilterState,
+} from "@/lib/listingFilters";
 import {
   SlidersHorizontal,
   ChevronDown,
@@ -12,10 +18,17 @@ import {
   X,
   Check,
 } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
+import { QUICK } from "@/components/motion/tokens";
 
 export interface CollectionExperienceProps {
   collection: PublicCollectionDto;
+  /** The server-rendered first page of the filtered catalogue. */
   initialProducts: PublicProductDto[];
+  /** How many pieces match the current URL's filters in all. */
+  initialTotal: number;
+  /** Real collection slug for /api/products; omit on /shop, whose "collection" is synthetic. */
+  collectionSlug?: string;
   /** Where product links go. Defaults to the collection-scoped product route. */
   productBasePath?: string;
 }
@@ -23,6 +36,8 @@ export interface CollectionExperienceProps {
 export function CollectionExperience({
   collection,
   initialProducts,
+  initialTotal,
+  collectionSlug,
   productBasePath,
 }: CollectionExperienceProps) {
   const basePath = productBasePath ?? `/collections/${collection.slug}/products`;
@@ -47,6 +62,58 @@ export function CollectionExperience({
   const [sortBy, setSortBy] = useState<string>(searchParams.get("sort") || "featured");
   const [query, setQuery] = useState<string>(searchParams.get("q") || "");
   const [sheetOpen, setSheetOpen] = useState(false);
+
+  /**
+   * Pagination. The server hands this component the first page (twelve
+   * pieces) and the filtered total; everything after that is appended from
+   * /api/products as the sentinel below the grid comes into view. A filter
+   * change pushes the URL, the force-dynamic page re-renders, a fresh
+   * `initialProducts` prop arrives and the reset effect below throws the
+   * appended pages away — so the list always restarts at the filtered page 1.
+   */
+  const [extraProducts, setExtraProducts] = useState<PublicProductDto[]>([]);
+  const [total, setTotal] = useState(initialTotal);
+  const [hasMore, setHasMore] = useState(initialProducts.length < initialTotal);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [loadError, setLoadError] = useState(false);
+  /** Where the next page starts; advanced by what the server actually sent. */
+  const nextOffset = useRef(initialProducts.length);
+  /** Bumped on every reset so a stale in-flight response is discarded. */
+  const fetchSeq = useRef(0);
+
+  useEffect(() => {
+    fetchSeq.current += 1;
+    nextOffset.current = initialProducts.length;
+    setExtraProducts([]);
+    setTotal(initialTotal);
+    setHasMore(initialProducts.length < initialTotal);
+    setLoadingMore(false);
+    setLoadError(false);
+  }, [initialProducts, initialTotal]);
+
+  const loadedProducts = useMemo(() => {
+    // Defensive de-duplication: if the catalogue shifts under an offset (an
+    // admin edit mid-scroll), a piece may arrive twice; keys must stay unique.
+    const seen = new Set(initialProducts.map((p) => p.id));
+    return [...initialProducts, ...extraProducts.filter((p) => !seen.has(p.id))];
+  }, [initialProducts, extraProducts]);
+
+  /**
+   * The browser's back/forward buttons change the URL without touching local
+   * state, which would leave the dropdowns claiming one thing and the server
+   * page showing another. The URL is the source of truth; follow it.
+   */
+  useEffect(() => {
+    setInStockOnly(searchParams.get("inStock") === "true");
+    setSelectedCategory(searchParams.get("category") || "all");
+    setSelectedPriceRange(searchParams.get("price") || "all");
+    setSelectedColor(searchParams.get("metal") || "all");
+    setSelectedPurity(searchParams.get("purity") || "all");
+    setSelectedAvailability(searchParams.get("availability") || "all");
+    setSortBy(searchParams.get("sort") || "featured");
+    // Never rewrite the input mid-keystroke over trailing whitespace.
+    setQuery((prev) => ((searchParams.get("q") || "").trim() === prev.trim() ? prev : searchParams.get("q") || ""));
+  }, [searchParams]);
 
   // Sync URL params when filters change
   const updateUrlParam = (key: string, value: string | null) => {
@@ -82,90 +149,105 @@ export function CollectionExperience({
     };
   }, []);
 
-  // Filter & Sort Logic
   /**
-   * Per-variant matching: every variant-level filter (availability, stock,
-   * colour, purity, price band) must be satisfied by the SAME eligible variant.
-   * The card then prices from those matching variants, so counts, "From ₹…"
-   * and sorting all agree with the filters.
+   * Filter & Sort Logic — the pipeline itself lives in
+   * src/lib/listingFilters.ts, shared with the server. The server runs it over
+   * the whole catalogue to cut pages; this component runs the same code over
+   * the pages it has loaded, which is what picks the variant and price each
+   * card shows and guarantees client and server never disagree about what
+   * matches.
    */
-  const COLOUR_PARAM: Record<string, string> = {
-    "yellow-gold": "Yellow Gold",
-    "rose-gold": "Rose Gold",
-    "white-gold": "White Gold",
-    platinum: "Platinum",
-  };
-
-  const matchingVariants = (p: PublicProductDto): PublicVariantDto[] =>
-    p.variants.filter((v) => {
-      if (inStockOnly && !(v.stockQuantity > 0 || v.isMadeToOrder)) return false;
-      if (selectedAvailability === "ready" && !v.isReadyToShip) return false;
-      if (selectedAvailability === "made-to-order" && !v.isMadeToOrder) return false;
-      if (selectedColor !== "all" && v.metalColour !== (COLOUR_PARAM[selectedColor] || "")) return false;
-      if (selectedPurity !== "all" && v.purityLabel !== selectedPurity.toUpperCase()) return false;
-      if (selectedPriceRange !== "all") {
-        // A price band can only be matched by a public price; ON_REQUEST pieces never leak into a band.
-        if (!isPublicEligible(v)) return false;
-        const inr = Number(BigInt(v.pricePaise!)) / 100;
-        if (selectedPriceRange === "under-50k" && !(inr > 0 && inr < 50000)) return false;
-        if (selectedPriceRange === "50k-1l" && !(inr >= 50000 && inr <= 100000)) return false;
-        if (selectedPriceRange === "above-1l" && !(inr > 100000)) return false;
-      }
-      return true;
-    });
-
-  const matchesCategory = (p: PublicProductDto) => {
-    if (selectedCategory === "all") return true;
-    if (p.category) return p.category === selectedCategory;
-    const t = p.title.toLowerCase();
-    if (selectedCategory === "rings") return t.includes("ring") || t.includes("band");
-    if (selectedCategory === "chokers") return t.includes("choker");
-    if (selectedCategory === "necklaces") return t.includes("necklace") || t.includes("pendant");
-    if (selectedCategory === "earrings") return t.includes("earring") || t.includes("jhumka") || t.includes("drop");
-    if (selectedCategory === "bracelets") return t.includes("bracelet") || t.includes("kada");
-    return true;
-  };
-
-  const matchesQuery = (p: PublicProductDto) => {
-    const q = query.trim().toLowerCase();
-    if (!q) return true;
-    return (
-      p.title.toLowerCase().includes(q) ||
-      p.skuGroup.toLowerCase().includes(q) ||
-      (p.category || "").toLowerCase().includes(q) ||
-      p.variants.some((v) => v.sku.toLowerCase().includes(q))
-    );
-  };
+  const filters = useMemo<ListingFilterState>(
+    () => ({
+      inStockOnly,
+      category: selectedCategory,
+      priceRange: selectedPriceRange,
+      colour: selectedColor,
+      purity: selectedPurity,
+      availability: selectedAvailability,
+      sort: sortBy,
+      query,
+    }),
+    [inStockOnly, selectedCategory, selectedPriceRange, selectedColor, selectedPurity, selectedAvailability, sortBy, query]
+  );
 
   const anyVariantFilter =
     inStockOnly || selectedAvailability !== "all" || selectedColor !== "all" || selectedPurity !== "all" || selectedPriceRange !== "all";
 
-  const filteredEntries = useMemo(() => {
-    const entries = initialProducts
-      .filter((p) => matchesCategory(p) && matchesQuery(p))
-      .map((p) => ({ product: p, matches: matchingVariants(p) }))
-      .filter((e) => e.matches.length > 0)
-      .map((e) => ({ ...e, price: cardPrice(e.product, e.matches) }));
-
-    const paise = (e: (typeof entries)[number]) => (e.price.variant.pricePaise ? BigInt(e.price.variant.pricePaise) : null);
-    if (sortBy === "price_asc" || sortBy === "price_desc") {
-      entries.sort((a, b) => {
-        const pa = paise(a);
-        const pb = paise(b);
-        if (pa === null && pb === null) return 0;
-        if (pa === null) return 1; // price on request always last
-        if (pb === null) return -1;
-        const cmp = pa < pb ? -1 : pa > pb ? 1 : 0;
-        return sortBy === "price_asc" ? cmp : -cmp;
-      });
-    } else if (sortBy === "newest") {
-      entries.sort((a, b) => Number(b.product.isNewArrival) - Number(a.product.isNewArrival));
-    }
-    return entries;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [initialProducts, inStockOnly, selectedCategory, selectedPriceRange, selectedColor, selectedPurity, selectedAvailability, sortBy, query]);
+  const filteredEntries = useMemo(() => filterListingEntries(loadedProducts, filters), [loadedProducts, filters]);
 
   const filteredProducts = useMemo(() => filteredEntries.map((e) => e.product), [filteredEntries]);
+
+  /** Fetches the next page with the current filters and appends it. */
+  const loadMore = useCallback(async () => {
+    if (loadingMore || !hasMore) return;
+    const seq = fetchSeq.current;
+    setLoadingMore(true);
+    setLoadError(false);
+    try {
+      const params = listingFiltersToParams(filters);
+      if (collectionSlug) params.set("collection", collectionSlug);
+      params.set("offset", String(nextOffset.current));
+      params.set("limit", String(LISTING_PAGE_SIZE));
+      const res = await fetch(`/api/products?${params.toString()}`);
+      if (!res.ok) throw new Error(`catalogue page failed: ${res.status}`);
+      const data: { products: PublicProductDto[]; total: number; offset: number; hasMore: boolean } = await res.json();
+      // The filters changed while this was in flight; its page 1 has already
+      // been re-rendered by the server, so this response belongs to nothing.
+      if (seq !== fetchSeq.current) return;
+      nextOffset.current = data.offset + data.products.length;
+      setTotal(data.total);
+      setHasMore(data.hasMore);
+      setExtraProducts((prev) => [...prev, ...data.products]);
+    } catch {
+      if (seq === fetchSeq.current) setLoadError(true);
+    } finally {
+      if (seq === fetchSeq.current) setLoadingMore(false);
+    }
+  }, [filters, collectionSlug, hasMore, loadingMore]);
+
+  /**
+   * The sentinel sits below the grid; when it comes within 600px of the
+   * viewport the next page is requested, so pieces are usually already there
+   * by the time the visitor reaches them. After a failure the observer stands
+   * down and a Try-again button takes over, rather than hammering a broken
+   * endpoint on every scroll tick.
+   */
+  const sentinelRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = sentinelRef.current;
+    if (!el || !hasMore || loadError) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) loadMore();
+      },
+      { rootMargin: "600px 0px" }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [hasMore, loadError, loadMore]);
+
+  /**
+   * Live search has to reach the server now that only a page is loaded —
+   * typing used to narrow the full client-side list, but narrowing twelve
+   * pieces would just lose results. Debounced into a URL replace (not push, so
+   * each keystroke is not a history entry); the re-rendered page brings the
+   * matching first twelve back.
+   */
+  const urlQuery = searchParams.get("q") || "";
+  useEffect(() => {
+    if (query.trim() === urlQuery.trim()) return;
+    const timer = setTimeout(() => {
+      const params = new URLSearchParams(searchParams.toString());
+      if (query.trim()) params.set("q", query.trim());
+      else params.delete("q");
+      startTransition(() => {
+        router.replace(`${pathname}?${params.toString()}`, { scroll: false });
+      });
+    }, 350);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [query, urlQuery]);
 
   const hasActiveFilters =
     inStockOnly ||
@@ -278,9 +360,9 @@ export function CollectionExperience({
         {/* The banner above already names the listing; this reports the live
             filtered count, which is the one thing the banner cannot show. */}
         <p className="text-sm text-charcoal-700" aria-live="polite">
-          {filteredProducts.length === initialProducts.length
-            ? `${filteredProducts.length} ${filteredProducts.length === 1 ? "piece" : "pieces"}`
-            : `Showing ${filteredProducts.length} of ${initialProducts.length} pieces`}
+          {filteredProducts.length >= total
+            ? `${total} ${total === 1 ? "piece" : "pieces"}`
+            : `Showing ${filteredProducts.length} of ${total} pieces`}
         </p>
 
         {/* Right Toolbar Controls */}
@@ -698,9 +780,23 @@ export function CollectionExperience({
       {/* ============================================================== */}
       {/* 3. PRODUCT CARDS GRID (Matches Reference Screenshot Exactly)   */}
       {/* ============================================================== */}
+      {/*
+        Filtering is the main thing that happens on this page, and a grid that
+        re-paints instantly gives no sense of what was removed. `layout` plus
+        `popLayout` takes the dropped pieces out of flow and glides the
+        remaining ones into their new places, so a narrowed result reads as
+        the same grid rearranging rather than a new page.
+
+        The index delay on the way in staggers the first paint; it is capped
+        so a large page batch does not take seconds to arrive. `data-reveal`
+        lets the no-script rule in the root layout show every card at full
+        opacity if the bundle never loads.
+      */}
       {filteredProducts.length > 0 ? (
-        <div
-          className={`grid transition-all duration-500 ease-out ${
+        <>
+        <motion.div
+          layout
+          className={`grid ${
             gridCols === 6
               ? "grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3 sm:gap-4 lg:gap-5"
               : gridCols === 4
@@ -708,20 +804,69 @@ export function CollectionExperience({
               : "grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-6 sm:gap-8"
           }`}
         >
-          {filteredEntries.map(({ product, matches, price }) => {
-            const shownVariant = price.variant;
-            const configured = anyVariantFilter && matches.length < product.variants.length;
-            return (
-              <ProductCard
-                key={product.id}
-                product={product}
-                basePath={basePath}
-                variant={shownVariant}
-                href={configured ? variantHref(product, shownVariant, basePath) : undefined}
-              />
-            );
-          })}
-        </div>
+          <AnimatePresence mode="popLayout">
+            {filteredEntries.map(({ product, matches, price }, idx) => {
+              const shownVariant = price.variant;
+              const configured = anyVariantFilter && matches.length < product.variants.length;
+              return (
+                <motion.div
+                  key={product.id}
+                  layout
+                  data-reveal
+                  initial={{ opacity: 0, y: 14 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, scale: 0.94 }}
+                  transition={{ ...QUICK, delay: Math.min(idx * 0.025, 0.35) }}
+                >
+                  <ProductCard
+                    product={product}
+                    basePath={basePath}
+                    variant={shownVariant}
+                    href={configured ? variantHref(product, shownVariant, basePath) : undefined}
+                  />
+                </motion.div>
+              );
+            })}
+          </AnimatePresence>
+        </motion.div>
+
+        {/*
+          The pagination tail. While more pieces exist the sentinel sits here
+          and summons the next page as it nears the viewport; the spinner only
+          becomes visible mid-fetch, but keeps its space so the page does not
+          jump. A failed fetch swaps it for a Try-again button instead of
+          letting the observer retry on every scroll tick.
+        */}
+        {hasMore && (
+          <div ref={sentinelRef} className="pt-10 flex justify-center" aria-live="polite">
+            {loadError ? (
+              <div className="text-center space-y-3">
+                <p className="text-sm text-charcoal-600">More pieces could not be loaded.</p>
+                <button type="button" onClick={() => loadMore()} className="adm-btn-ghost min-h-[40px]">
+                  Try again
+                </button>
+              </div>
+            ) : (
+              <span
+                className={`inline-flex items-center gap-2.5 text-[11px] tracking-[0.16em] uppercase text-charcoal-500 transition-opacity duration-300 ${
+                  loadingMore ? "opacity-100" : "opacity-0"
+                }`}
+              >
+                <span
+                  className="w-4 h-4 rounded-full border-2 border-olive-600/25 border-t-olive-600 animate-spin"
+                  aria-hidden="true"
+                />
+                Loading more pieces…
+              </span>
+            )}
+          </div>
+        )}
+        {!hasMore && total > LISTING_PAGE_SIZE && (
+          <p className="pt-10 text-center text-[11px] tracking-[0.16em] uppercase text-charcoal-400">
+            All {total} pieces shown
+          </p>
+        )}
+        </>
       ) : (
         /* Empty State */
         <div className="py-20 text-center bg-ivory-tile border border-dashed border-ivory-400 rounded-lg max-w-xl mx-auto p-8">

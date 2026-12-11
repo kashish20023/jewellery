@@ -9,6 +9,8 @@ import { ImageWithFallback } from "../common/ImageWithFallback";
 import { MetalSwatch } from "../common/MetalSwatch";
 import { cardPrice, variantHref } from "@/lib/variants";
 import { Heart, Check } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
+import { POP, QUICK } from "@/components/motion/tokens";
 
 export interface ProductCardProps {
   product: PublicProductDto;
@@ -116,19 +118,36 @@ function ProductCardComponent({ product, basePath = "/products", variant, href }
           </span>
         )}
 
-        <button
+        {/*
+          Saving a piece is the one thing a visitor does on a listing page
+          without leaving it, so it gets the clearest acknowledgement on the
+          card: the heart overshoots once as it fills. Re-keying on the saved
+          state is what replays it, and `whileTap` covers the touch case where
+          there is no hover to lean on.
+        */}
+        <motion.button
           type="button"
           onClick={(e) => {
             e.preventDefault();
             e.stopPropagation();
             toggle(product.id);
           }}
+          whileTap={{ scale: 0.82 }}
+          transition={POP}
           aria-label={isWishlisted ? "Remove from wishlist" : "Add to wishlist"}
           aria-pressed={isWishlisted}
-          className="absolute top-2 right-2 z-10 w-9 h-9 flex items-center justify-center text-charcoal-700 hover:text-orange-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-olive-600 active:scale-95 transition-colors"
+          className="absolute top-2 right-2 z-10 w-9 h-9 flex items-center justify-center text-charcoal-700 hover:text-orange-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-olive-600 transition-colors"
         >
-          <Heart className={`w-[18px] h-[18px] ${isWishlisted ? "fill-orange-500 text-orange-500" : "stroke-[1.5]"}`} />
-        </button>
+          <motion.span
+            key={isWishlisted ? "saved" : "unsaved"}
+            initial={isWishlisted ? { scale: 0.7 } : false}
+            animate={{ scale: 1 }}
+            transition={POP}
+            className="flex"
+          >
+            <Heart className={`w-[18px] h-[18px] ${isWishlisted ? "fill-orange-500 text-orange-500" : "stroke-[1.5]"}`} />
+          </motion.span>
+        </motion.button>
 
         {/* Quick add rides on the photo so the caption below stays clean.
             Pointer devices only: on touch the whole card opens the piece. */}
@@ -142,13 +161,24 @@ function ProductCardComponent({ product, basePath = "/products", variant, href }
                 added ? "bg-olive-600 text-ivory-50" : "bg-charcoal-950/90 text-ivory-50 hover:bg-olive-700"
               }`}
             >
-              {added ? (
-                <span className="inline-flex items-center gap-1.5">
-                  <Check className="w-3.5 h-3.5" /> Added
-                </span>
-              ) : (
-                "Add to bag"
-              )}
+              <AnimatePresence mode="wait" initial={false}>
+                <motion.span
+                  key={added ? "added" : "idle"}
+                  className="inline-flex items-center justify-center gap-1.5"
+                  initial={{ opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -6 }}
+                  transition={QUICK}
+                >
+                  {added ? (
+                    <>
+                      <Check className="w-3.5 h-3.5" /> Added
+                    </>
+                  ) : (
+                    "Add to bag"
+                  )}
+                </motion.span>
+              </AnimatePresence>
             </button>
           </div>
         )}

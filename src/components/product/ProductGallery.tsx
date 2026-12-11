@@ -5,6 +5,8 @@ import { PublicMediaDto } from "@/lib/types";
 import { ImageWithFallback } from "../common/ImageWithFallback";
 import { ZoomModal } from "./ZoomModal";
 import { Maximize2, Image as ImageIcon, ChevronLeft, ChevronRight } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
+import { QUICK } from "@/components/motion/tokens";
 
 export interface ProductGalleryProps {
   media: PublicMediaDto[];
@@ -111,17 +113,30 @@ export function ProductGallery({ media, productTitle, variantKey }: ProductGalle
             touchStartX.current = null;
           }}
         >
-          <ImageWithFallback
-            key={activeMedia.id}
-            src={activeMedia.url}
-            alt={activeMedia.altText || productTitle}
-            fallbackTitle={productTitle}
-            fill
-            priority
-            sizes="100vw"
-            className="object-cover object-center cursor-zoom-in"
-            onClick={() => openZoom(activeIndex)}
-          />
+          {/* Swiping or tapping an arrow dissolves to the next photograph.
+              `popLayout` takes the outgoing one out of flow so the two overlap
+              in the same square instead of stacking the carousel taller. */}
+          <AnimatePresence mode="popLayout" initial={false}>
+            <motion.div
+              key={activeMedia.id}
+              className="absolute inset-0"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={QUICK}
+            >
+              <ImageWithFallback
+                src={activeMedia.url}
+                alt={activeMedia.altText || productTitle}
+                fallbackTitle={productTitle}
+                fill
+                priority
+                sizes="100vw"
+                className="object-cover object-center cursor-zoom-in"
+                onClick={() => openZoom(activeIndex)}
+              />
+            </motion.div>
+          </AnimatePresence>
           {media.length > 1 && (
             <>
               <button type="button" onClick={() => go(-1)} aria-label="Previous photograph" className="absolute left-2 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-white/90 border border-charcoal-100 flex items-center justify-center text-charcoal-900">

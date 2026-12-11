@@ -39,6 +39,9 @@ function fixtureNavCollections(): NavCollection[] {
  */
 export const NAV_COLLECTIONS_TAG = "nav-collections";
 
+/** Cache tag for the navbar's Category menu, busted alongside the collections tag. */
+export const NAV_CATEGORIES_TAG = "nav-categories";
+
 /**
  * Collections to list in the navbar, ordered the way the admin ordered them.
  * Falls back to fixtures only when the database is unreachable — an owner who
@@ -65,10 +68,37 @@ export const getNavCollections = unstable_cache(queryNavCollections, [NAV_COLLEC
   revalidate: 3600,
 });
 
+/**
+ * Categories to list in the navbar: the registry order, minus any category the
+ * catalogue currently holds no live piece in, so the menu never leads to an
+ * empty listing. Falls back to the whole registry when the database is
+ * unreachable, or when nothing is stocked at all.
+ *
+ * Exported uncached for tests and scripts; pages go through `getNavCategories`.
+ */
+export async function queryNavCategories(): Promise<CategoryDefinition[]> {
+  try {
+    const stocked = await db.product.groupBy({
+      by: ["category"],
+      where: { isArchived: false, category: { not: null } },
+      _count: { _all: true },
+    });
+    const live = new Set(stocked.filter((row) => row._count._all > 0).map((row) => row.category as string));
+    const inStock = CATEGORIES.filter((c) => live.has(c.slug));
+    return inStock.length > 0 ? inStock : CATEGORIES;
+  } catch (err) {
+    console.warn("Database unavailable; listing every navbar category.", err);
+    return CATEGORIES;
+  }
+}
+
+export const getNavCategories = unstable_cache(queryNavCategories, [NAV_CATEGORIES_TAG], {
+  tags: [NAV_CATEGORIES_TAG],
+  revalidate: 3600,
+});
+
 /** Everything the header needs in one call. */
 export async function getNavigation(): Promise<NavigationData> {
-  return {
-    categories: CATEGORIES,
-    collections: await getNavCollections(),
-  };
+  const [categories, collections] = await Promise.all([getNavCategories(), getNavCollections()]);
+  return { categories, collections };
 }

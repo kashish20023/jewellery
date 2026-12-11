@@ -6,6 +6,8 @@ import { useCart } from "./CartContext";
 import { formatPaiseToInr } from "@/lib/money";
 import { ImageWithFallback } from "@/components/common/ImageWithFallback";
 import { ShoppingBag } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
+import { PANEL, QUICK } from "@/components/motion/tokens";
 
 export function CartDrawer() {
   const { items, isOpen, closeCart, updateQuantity, removeItem, totals } = useCart();
@@ -21,28 +23,38 @@ export function CartDrawer() {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [isOpen, closeCart]);
 
+  /*
+    The drawer now mounts when it opens rather than sitting off-screen behind
+    `invisible`. AnimatePresence keeps it in the tree for the length of its exit
+    so the slide out still plays, and the dialog role, with it, no longer claims
+    a modal is on screen while the bag is shut.
+  */
   return (
-    <div
-      className={`fixed inset-0 z-50 overflow-hidden transition-all duration-300 ${
-        isOpen ? "pointer-events-auto visible" : "pointer-events-none invisible"
-      }`}
-      role="dialog"
-      aria-modal="true"
-    >
-      {/* Backdrop */}
-      <div
-        className={`fixed inset-0 bg-black/50 backdrop-blur-sm transition-opacity duration-300 ease-out ${
-          isOpen ? "opacity-100" : "opacity-0"
-        }`}
-        onClick={closeCart}
-      />
-
-      <div className="fixed inset-y-0 right-0 max-w-full flex pl-10 pointer-events-none">
-        <div
-          className={`w-screen max-w-md bg-[#F6F0E2] shadow-2xl flex flex-col border-l border-[#E5E7EB] pointer-events-auto transform transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] [will-change:transform] ${
-            isOpen ? "translate-x-0" : "translate-x-full"
-          }`}
+    <AnimatePresence>
+      {isOpen && (
+        <motion.div
+          className="fixed inset-0 z-50 overflow-hidden"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Shopping bag"
+          initial="hidden"
+          animate="shown"
+          exit="hidden"
         >
+          {/* Backdrop */}
+          <motion.div
+            className="fixed inset-0 bg-black/50 backdrop-blur-sm"
+            onClick={closeCart}
+            variants={{ hidden: { opacity: 0 }, shown: { opacity: 1 } }}
+            transition={QUICK}
+          />
+
+          <div className="fixed inset-y-0 right-0 max-w-full flex pl-10 pointer-events-none">
+            <motion.div
+              className="w-screen max-w-md bg-[#F6F0E2] shadow-2xl flex flex-col border-l border-[#E5E7EB] pointer-events-auto"
+              variants={{ hidden: { x: "100%" }, shown: { x: 0 } }}
+              transition={PANEL}
+            >
           {/* Header */}
           <div className="p-6 border-b border-[#E5E7EB] flex items-center justify-between bg-[#F6F0E2]">
             <div>
@@ -83,14 +95,25 @@ export function CartDrawer() {
               </div>
             ) : (
               <div className="space-y-4">
+                {/*
+                  Removing a line collapses it and lets the rest close the gap,
+                  so it is obvious which piece left the bag. `layout` is what
+                  animates the neighbours; without it they would jump.
+                */}
+                <AnimatePresence initial={false}>
                 {items.map((item) => {
                   const pricePaise = BigInt(item.unitPricePaise);
                   const lineTotalPaise = pricePaise * BigInt(item.quantity);
 
                   return (
-                    <div
+                    <motion.div
                       key={item.variantId}
-                      className="p-4 bg-white border border-stone-200 rounded-sm flex gap-4 transition-all hover:border-gold-300"
+                      layout
+                      initial={{ opacity: 0, x: 24 }}
+                      animate={{ opacity: 1, x: 0 }}
+                      exit={{ opacity: 0, height: 0, marginTop: 0, overflow: "hidden" }}
+                      transition={QUICK}
+                      className="p-4 bg-white border border-stone-200 rounded-sm flex gap-4 hover:border-gold-300"
                     >
                       {/* Thumbnail */}
                       <div className="w-20 h-20 bg-stone-100 relative rounded overflow-hidden shrink-0">
@@ -158,9 +181,10 @@ export function CartDrawer() {
                           </span>
                         </div>
                       </div>
-                    </div>
+                    </motion.div>
                   );
                 })}
+                </AnimatePresence>
               </div>
             )}
           </div>
@@ -209,8 +233,10 @@ export function CartDrawer() {
               </p>
             </div>
           )}
-        </div>
-      </div>
-    </div>
+            </motion.div>
+          </div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }

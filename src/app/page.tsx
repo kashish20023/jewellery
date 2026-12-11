@@ -5,25 +5,30 @@ import { getCatalogueProducts, getCollections } from "@/lib/catalogue";
 import { ProductCard } from "@/components/product/ProductCard";
 import { ImageWithFallback } from "@/components/common/ImageWithFallback";
 import { ShieldCheck, Sparkles, RefreshCcw } from "lucide-react";
+import { Reveal, RevealGroup, RevealItem } from "@/components/motion/Reveal";
 
 export const dynamic = "force-dynamic";
 
-/* Fixture imagery until the atelier shoot is delivered. Each slot uses a
-   distinct photograph so no two tiles on the page repeat. */
+/* The house's own photography, served from Cloudinary by
+   scripts/import-local-catalogue.ts. Each slot uses a different piece so no
+   two tiles on the page repeat. */
+const P = (slug: string, width: number, frame = 1) =>
+  `https://res.cloudinary.com/b3ddq6fp/image/upload/f_auto,q_auto,w_${width}/chudiwalas/products/${slug}/${frame}.jpg`;
+
 const IMG = {
-  hero: "https://res.cloudinary.com/b3ddq6fp/image/upload/f_auto,q_auto,w_2400/v1795259023/chudiwalas/catalogue/photo-1611652022419-a9419f74343d.jpg",
-  // "The hands that export it" — the workshop band shows hands, not a product.
-  workshop: "https://res.cloudinary.com/b3ddq6fp/image/upload/f_auto,q_auto,w_1600/v1795259017/chudiwalas/catalogue/photo-1596944924616-7b38e7cfac36.jpg",
-  chokers: "https://res.cloudinary.com/b3ddq6fp/image/upload/f_auto,q_auto,w_900/v1795259015/chudiwalas/catalogue/photo-1588444837495-c6cfeb53f32d.jpg",
-  necklaces: "https://res.cloudinary.com/b3ddq6fp/image/upload/f_auto,q_auto,w_900/v1795259016/chudiwalas/catalogue/photo-1589128777073-263566ae5e4d.jpg",
-  earrings: "https://res.cloudinary.com/b3ddq6fp/image/upload/f_auto,q_auto,w_900/v1795259010/chudiwalas/catalogue/photo-1535632066927-ab7c9ab60908.jpg",
-  rings: "https://res.cloudinary.com/b3ddq6fp/image/upload/f_auto,q_auto,w_900/v1795259020/chudiwalas/catalogue/photo-1603561591411-07134e71a2a9.jpg",
-  bracelets: "https://res.cloudinary.com/b3ddq6fp/image/upload/f_auto,q_auto,w_900/v1795259014/chudiwalas/catalogue/photo-1573408301185-9146fe634ad0.jpg",
-  bridal: "https://res.cloudinary.com/b3ddq6fp/image/upload/f_auto,q_auto,w_900/v1795259026/chudiwalas/catalogue/photo-1620656798579-1984d9e87df7.jpg",
-  editBridal: "https://res.cloudinary.com/b3ddq6fp/image/upload/f_auto,q_auto,w_1200/v1795255342/chudiwalas/catalogue/photo-1610694955371-d4a3e0ce4b52.jpg",
-  everyday: "https://res.cloudinary.com/b3ddq6fp/image/upload/f_auto,q_auto,w_1200/v1795259011/chudiwalas/catalogue/photo-1550639525-c97d455acf70.jpg",
-  gifting: "https://res.cloudinary.com/b3ddq6fp/image/upload/f_auto,q_auto,w_1200/v1795259006/chudiwalas/catalogue/photo-1512163143273-bde0e3cc7407.jpg",
-  newin: "https://res.cloudinary.com/b3ddq6fp/image/upload/f_auto,q_auto,w_1200/v1795259024/chudiwalas/catalogue/photo-1617038260897-41a1f14a8ca0.jpg",
+  hero: P("gulabi-pink-sapphire-polki-bridal-suite", 2400),
+  // "The hands that export it" — the workshop band shows a piece in the hand.
+  workshop: P("emerald-bead-tassel-sautoir", 1600),
+  chokers: P("ruby-scallop-choker-set", 900),
+  necklaces: P("emerald-fringe-collar-necklace", 900),
+  earrings: P("emerald-black-enamel-teardrop-earrings", 900),
+  rings: P("emerald-octagon-cocktail-ring", 900),
+  bracelets: P("emerald-tanzanite-vine-cuff", 900),
+  bridal: P("emerald-polki-bridal-necklace-set", 900),
+  editBridal: P("pearl-emerald-tanzanite-haar", 1200),
+  editEmerald: P("emerald-cut-emerald-riviere", 1200),
+  editCarved: P("tutti-frutti-carved-gem-bib", 1200),
+  newin: P("emerald-scroll-chandelier-earrings", 1200),
 };
 
 const CATEGORIES = [
@@ -32,13 +37,13 @@ const CATEGORIES = [
   { label: "Earrings", href: "/shop?category=earrings", image: IMG.earrings },
   { label: "Rings", href: "/shop?category=rings", image: IMG.rings },
   { label: "Bracelets", href: "/shop?category=bracelets", image: IMG.bracelets },
-  { label: "Bridal", href: "/collections/bridal-connoisseur", image: IMG.bridal },
+  { label: "Bridal", href: "/collections/bridal-suites", image: IMG.bridal },
 ];
 
 const EDITS = [
-  { label: "Bridal", caption: "Full heirloom suites", href: "/collections/bridal-connoisseur", image: IMG.editBridal },
-  { label: "Everyday", caption: "Under ₹50,000", href: "/shop?price=under-50k", image: IMG.everyday },
-  { label: "Gifting", caption: "Ships in 2 days", href: "/shop?availability=ready", image: IMG.gifting },
+  { label: "Bridal", caption: "Full heirloom suites", href: "/collections/bridal-suites", image: IMG.editBridal },
+  { label: "Emeralds", caption: "Cut, carved and bead-strung", href: "/collections/emerald-atelier", image: IMG.editEmerald },
+  { label: "Carved gems", caption: "Nakkashi in the Mughal manner", href: "/collections/carved-gemstones", image: IMG.editCarved },
   { label: "New in", caption: "Latest off the bench", href: "/shop?sort=newest", image: IMG.newin },
 ];
 
@@ -52,10 +57,15 @@ export default async function HomePage() {
   const [publicProducts, liveCollections] = await Promise.all([getCatalogueProducts(), getCollections()]);
   const featured = [...publicProducts].sort((a, b) => Number(b.isBestSeller) - Number(a.isBestSeller)).slice(0, 8);
 
-  const collections = FIXTURE_COLLECTIONS.slice(0, 3).map((fc) => {
-    const live = liveCollections.find((c) => c.slug === fc.slug);
-    return { ...fc, title: live?.title || fc.title, description: live?.description || fc.description, bannerImageUrl: live?.bannerImageUrl || fc.bannerImageUrl };
-  });
+  // Live collections lead; the fixtures only stand in when the database is empty.
+  const collections = (liveCollections.length > 0 ? liveCollections : FIXTURE_COLLECTIONS)
+    .slice(0, 3)
+    .map((c) => ({
+      slug: c.slug,
+      title: c.title,
+      description: c.description ?? "",
+      bannerImageUrl: c.bannerImageUrl ?? IMG.editBridal,
+    }));
   const [leadCollection, ...restCollections] = collections;
 
   return (
@@ -111,10 +121,13 @@ export default async function HomePage() {
 
       {/* 2. CATEGORIES — portrait tiles; circles crop necklaces badly */}
       <section className="max-w-8xl mx-auto px-4 sm:px-6 lg:px-8 pt-16 sm:pt-24">
-        <h2 className="head-section">Shop by category</h2>
-        <div className="mt-6 grid grid-cols-3 sm:grid-cols-6 gap-3 sm:gap-4">
+        <Reveal>
+          <h2 className="head-section">Shop by category</h2>
+        </Reveal>
+        <RevealGroup className="mt-6 grid grid-cols-3 sm:grid-cols-6 gap-3 sm:gap-4" stagger={0.06}>
           {CATEGORIES.map((c) => (
-            <Link key={c.href} href={c.href} className="group block focus:outline-none focus-visible:ring-2 focus-visible:ring-olive-600">
+            <RevealItem key={c.href}>
+            <Link href={c.href} className="group block focus:outline-none focus-visible:ring-2 focus-visible:ring-olive-600">
               <div className="relative aspect-[3/4] overflow-hidden tile-product">
                 <ImageWithFallback
                   src={c.image}
@@ -127,24 +140,29 @@ export default async function HomePage() {
               </div>
               <p className="mt-2.5 text-sm text-charcoal-900 group-hover:text-olive-700 transition-colors">{c.label}</p>
             </Link>
+            </RevealItem>
           ))}
-        </div>
+        </RevealGroup>
       </section>
 
       {/* 3. BESTSELLERS */}
       <section className="max-w-8xl mx-auto px-4 sm:px-6 lg:px-8 pt-16 sm:pt-24">
-        <div className="flex flex-wrap items-baseline justify-between gap-3">
-          <h2 className="head-section">Bestsellers</h2>
-          <Link href="/shop" className="link-quiet text-sm">
-            See all jewellery
-          </Link>
-        </div>
-        <p className="mt-2 text-sm text-charcoal-600">Each piece ships with its BIS hallmark and stone certificate.</p>
-        <div className="mt-8 grid grid-cols-2 lg:grid-cols-4 gap-x-4 gap-y-10 sm:gap-x-6">
+        <Reveal>
+          <div className="flex flex-wrap items-baseline justify-between gap-3">
+            <h2 className="head-section">Bestsellers</h2>
+            <Link href="/shop" className="link-quiet text-sm">
+              See all jewellery
+            </Link>
+          </div>
+          <p className="mt-2 text-sm text-charcoal-600">Each piece ships with its BIS hallmark and stone certificate.</p>
+        </Reveal>
+        <RevealGroup className="mt-8 grid grid-cols-2 lg:grid-cols-4 gap-x-4 gap-y-10 sm:gap-x-6">
           {featured.map((product) => (
-            <ProductCard key={product.id} product={product} />
+            <RevealItem key={product.id}>
+              <ProductCard product={product} />
+            </RevealItem>
           ))}
-        </div>
+        </RevealGroup>
       </section>
 
       {/* 4. THE WORKSHOP — the one loud moment on the page. Full-bleed olive,
@@ -152,7 +170,7 @@ export default async function HomePage() {
       <section className="mt-20 sm:mt-28 bg-olive-600 text-ivory-100">
         <div className="grid lg:grid-cols-12">
           <div className="lg:col-span-7 flex items-center">
-            <div className="px-5 sm:px-10 lg:pl-[max(2rem,calc((100vw-88rem)/2+2rem))] lg:pr-16 py-16 sm:py-24 lg:py-28">
+            <Reveal className="px-5 sm:px-10 lg:pl-[max(2rem,calc((100vw-88rem)/2+2rem))] lg:pr-16 py-16 sm:py-24 lg:py-28">
               <h2 className="display-xl text-ivory-50">
                 Priced at the workshop,
                 <br />
@@ -162,18 +180,18 @@ export default async function HomePage() {
                 A piece passes from our bench to your hands with nothing in between. You pay for the
                 gold, the stones and the making — never for a showroom floor or a distributor&rsquo;s cut.
               </p>
-              <dl className="mt-10 grid grid-cols-2 sm:grid-cols-3 gap-x-6 gap-y-7 max-w-2xl">
+              <RevealGroup as="dl" className="mt-10 grid grid-cols-2 sm:grid-cols-3 gap-x-6 gap-y-7 max-w-2xl" stagger={0.1} amount={0.4}>
                 {[
                   { k: "40 years", v: "Setting polki in Jaipur" },
                   { k: "Export grade", v: "The bench that supplies houses abroad" },
                   { k: "2 days", v: "Dispatch on ready-to-ship pieces" },
                 ].map((s) => (
-                  <div key={s.k}>
+                  <RevealItem key={s.k}>
                     <dt className="text-2xl sm:text-[1.75rem] font-light tracking-tight text-ivory-50">{s.k}</dt>
                     <dd className="mt-1.5 text-[13px] leading-snug text-ivory-100/70">{s.v}</dd>
-                  </div>
+                  </RevealItem>
                 ))}
-              </dl>
+              </RevealGroup>
               <div className="mt-11 flex flex-wrap gap-3">
                 <Link
                   href="/consultation"
@@ -188,7 +206,7 @@ export default async function HomePage() {
                   Our story
                 </Link>
               </div>
-            </div>
+            </Reveal>
           </div>
           <div className="relative lg:col-span-5 aspect-[4/3] lg:aspect-auto lg:min-h-[32rem]">
             <ImageWithFallback
@@ -205,10 +223,13 @@ export default async function HomePage() {
 
       {/* 5. COLLECTIONS — asymmetric: one leads, two follow */}
       <section className="max-w-8xl mx-auto px-4 sm:px-6 lg:px-8 pt-16 sm:pt-24">
-        <h2 className="head-section">Signature collections</h2>
-        <div className="mt-6 grid lg:grid-cols-12 gap-4 sm:gap-6">
+        <Reveal>
+          <h2 className="head-section">Signature collections</h2>
+        </Reveal>
+        <RevealGroup className="mt-6 grid lg:grid-cols-12 gap-4 sm:gap-6" stagger={0.09}>
           {leadCollection && (
-            <Link href={`/collections/${leadCollection.slug}`} className="group block lg:col-span-7">
+            <RevealItem className="lg:col-span-7">
+            <Link href={`/collections/${leadCollection.slug}`} className="group block">
               <div className="relative aspect-[4/3] lg:aspect-[16/10] overflow-hidden tile-product">
                 <ImageWithFallback
                   src={leadCollection.bannerImageUrl || ""}
@@ -224,8 +245,9 @@ export default async function HomePage() {
               </h3>
               <p className="mt-1.5 text-sm text-charcoal-600 measure">{leadCollection.description}</p>
             </Link>
+            </RevealItem>
           )}
-          <div className="lg:col-span-5 grid sm:grid-cols-2 lg:grid-cols-1 gap-4 sm:gap-6">
+          <RevealItem className="lg:col-span-5 grid sm:grid-cols-2 lg:grid-cols-1 gap-4 sm:gap-6">
             {restCollections.map((col) => (
               <Link key={col.slug} href={`/collections/${col.slug}`} className="group block">
                 <div className="relative aspect-[16/10] lg:aspect-[16/8] overflow-hidden tile-product">
@@ -244,16 +266,19 @@ export default async function HomePage() {
                 <p className="mt-1 text-sm text-charcoal-600 line-clamp-2">{col.description}</p>
               </Link>
             ))}
-          </div>
-        </div>
+          </RevealItem>
+        </RevealGroup>
       </section>
 
       {/* 6. EDITS */}
       <section className="max-w-8xl mx-auto px-4 sm:px-6 lg:px-8 pt-16 sm:pt-24">
-        <h2 className="head-section">Find your edit</h2>
-        <div className="mt-6 grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
+        <Reveal>
+          <h2 className="head-section">Find your edit</h2>
+        </Reveal>
+        <RevealGroup className="mt-6 grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6" stagger={0.08}>
           {EDITS.map((e) => (
-            <Link key={e.label} href={e.href} className="group block">
+            <RevealItem key={e.label}>
+            <Link href={e.href} className="group block">
               <div className="relative aspect-[3/4] overflow-hidden tile-product">
                 <ImageWithFallback
                   src={e.image}
@@ -267,21 +292,22 @@ export default async function HomePage() {
               <h3 className="mt-3 text-base font-normal text-charcoal-950 group-hover:text-olive-700 transition-colors">{e.label}</h3>
               <p className="mt-0.5 text-[13px] text-charcoal-600">{e.caption}</p>
             </Link>
+            </RevealItem>
           ))}
-        </div>
+        </RevealGroup>
       </section>
 
       {/* 7. TRUST */}
       <section className="max-w-8xl mx-auto px-4 sm:px-6 lg:px-8 pt-16 sm:pt-24 pb-20 sm:pb-28">
         <div className="rule-hair" />
-        <ul className="flex flex-wrap items-center justify-center gap-x-10 gap-y-4 py-7">
+        <RevealGroup as="ul" className="flex flex-wrap items-center justify-center gap-x-10 gap-y-4 py-7" stagger={0.12} amount={0.5}>
           {TRUST.map(({ icon: Icon, label }) => (
-            <li key={label} className="inline-flex items-center gap-2.5 text-sm text-charcoal-700">
+            <RevealItem as="li" key={label} className="inline-flex items-center gap-2.5 text-sm text-charcoal-700">
               <Icon className="w-4 h-4 text-olive-600 shrink-0" />
               {label}
-            </li>
+            </RevealItem>
           ))}
-        </ul>
+        </RevealGroup>
         <div className="rule-hair" />
       </section>
     </div>

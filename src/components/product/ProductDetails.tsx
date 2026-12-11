@@ -8,6 +8,7 @@ import { buildProductWhatsAppLink, buildConsultationWhatsAppLink, handleWhatsApp
 import { pickVariant, optionExists, optionCompatible, variantHref, type OptionKey } from "@/lib/variants";
 import { MetalSwatch } from "@/components/common/MetalSwatch";
 import { WhatsAppIcon } from "@/components/common/WhatsAppButton";
+import { SITE_URL } from "@/lib/seo";
 import {
   ShieldCheck,
   Truck,
@@ -93,7 +94,16 @@ export function ProductDetails({ product, offers = [], variant, onVariantChange 
     return undefined;
   };
 
-  const shareUrl = typeof window !== "undefined" ? `${window.location.origin}${variantHref(product, activeVariant)}` : undefined;
+  /**
+   * The canonical origin, not `window.location.origin`. Reading the window
+   * meant the server built this link without a URL and the browser built it
+   * with one, so the two WhatsApp `href`s disagreed and React reported a
+   * hydration mismatch on every product page. `SITE_URL` is a NEXT_PUBLIC
+   * value inlined at build time, so both sides produce the same string — and
+   * what a customer receives over WhatsApp or a share sheet is now the public
+   * product address rather than whatever host they happened to be browsing.
+   */
+  const shareUrl = `${SITE_URL}${variantHref(product, activeVariant)}`;
 
   const whatsappUrl = useMemo(
     () =>
@@ -151,7 +161,7 @@ export function ProductDetails({ product, offers = [], variant, onVariantChange 
   };
 
   const share = async () => {
-    const url = shareUrl || "";
+    const url = shareUrl;
     try {
       if (navigator.share) {
         await navigator.share({ title: product.title, url });

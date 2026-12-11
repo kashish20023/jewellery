@@ -13,6 +13,11 @@ import {
 } from "./dto/product";
 import { FIXTURE_PRODUCTS, FIXTURE_COLLECTIONS } from "./fixtures/products";
 import { FIXTURE_OFFERS } from "./fixtures/offers";
+import { filterListingEntries, ListingFilterState, LISTING_PAGE_SIZE, LISTING_PAGE_LIMIT } from "./listingFilters";
+
+// Re-exported so server pages can take the page size from the module they
+// already import; the client takes it straight from listingFilters.
+export { LISTING_PAGE_SIZE, LISTING_PAGE_LIMIT };
 
 export interface CatalogueFilters {
   collectionSlug?: string;
@@ -194,6 +199,11 @@ export async function getCatalogueProducts(
           orderBy: { displayOrder: "asc" },
         },
       },
+      // Pagination slices this list by offset, so the order must be the same
+      // on every request. Without an orderBy, Postgres returns rows in
+      // whatever physical order it likes, and two pages could overlap or skip
+      // pieces. Newest first, with the id as a total tie-break.
+      orderBy: [{ createdAt: "desc" }, { id: "asc" }],
     });
 
     if (dbProducts.length > 0) {
@@ -282,6 +292,51 @@ export async function getCatalogueProducts(
   return products;
 }
 
+
+export interface CataloguePage {
+  products: PublicProductDto[];
+  /** How many pieces match the filters in all, not how many were returned. */
+  total: number;
+  offset: number;
+  limit: number;
+  hasMore: boolean;
+}
+
+/**
+ * One page of the filtered, sorted catalogue.
+ *
+ * The catalogue is capped at ~100 parent products (PRD), so this deliberately
+ * loads the matching products once and slices in memory rather than teaching
+ * SQL to sort by a derived "from" price across variants. What pagination buys
+ * here is not database throughput but payload: a listing page used to embed
+ * all ~96 pieces with every variant and photograph in its HTML, and now ships
+ * twelve. The filter pipeline is the same one the client runs
+ * (`filterListingEntries`), which is what keeps an offset meaning the same
+ * thing on both sides.
+ */
+export async function getCataloguePage(opts: {
+  collectionSlug?: string;
+  filters: ListingFilterState;
+  offset?: number;
+  limit?: number;
+}): Promise<CataloguePage> {
+  const limit = Math.min(Math.max(Math.trunc(opts.limit ?? LISTING_PAGE_SIZE) || LISTING_PAGE_SIZE, 1), LISTING_PAGE_LIMIT);
+  const offset = Math.max(Math.trunc(opts.offset ?? 0) || 0, 0);
+
+  const all = await getCatalogueProducts(
+    opts.collectionSlug ? { collectionSlug: opts.collectionSlug } : {}
+  );
+  const entries = filterListingEntries(all, opts.filters);
+  const slice = entries.slice(offset, offset + limit);
+
+  return {
+    products: slice.map((e) => e.product),
+    total: entries.length,
+    offset,
+    limit,
+    hasMore: offset + slice.length < entries.length,
+  };
+}
 
 /**
  * Active storefront offers for product pages (display only, ordered).

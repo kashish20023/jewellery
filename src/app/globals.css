@@ -599,3 +599,88 @@ h6 {
     transform: scale(1.045);
   }
 }
+
+/* ==========================================================================
+   Motion layer (v4) — page transitions and the CSS half of the reveal system
+   The JavaScript half lives in src/components/motion/. Anything that would
+   leave content unreadable if the client bundle never arrived is written as
+   CSS here, so it degrades to "visible" rather than to "blank".
+   ========================================================================== */
+
+/* Replayed by src/app/template.tsx on every navigation. Opacity only: a
+   transform on that wrapper would re-anchor every position:fixed overlay. */
+@keyframes pageIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.page-in {
+  animation: pageIn 0.3s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page-in {
+    animation: none;
+  }
+
+  /*
+    Motion answers a reduced-motion request by declining to animate opacity and
+    transform at all — which leaves a reveal sitting in the hidden state it was
+    rendered in, so the page would come up blank for exactly the visitors who
+    asked for less movement. This hands them the finished state instead, the
+    same way the <noscript> rule in the root layout does.
+  */
+  [data-reveal] {
+    opacity: 1 !important;
+    transform: none !important;
+  }
+}
+
+@layer components {
+  /* A row of swatches, chips or thumbnails that should settle one after the
+     other without needing a JavaScript group. Index set by the caller. */
+  @keyframes settleIn {
+    from {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  .settle-in {
+    animation: settleIn 0.45s cubic-bezier(0.16, 1, 0.3, 1) both;
+    animation-delay: calc(var(--settle-index, 0) * 45ms);
+  }
+
+  /* Underline that grows from the left on hover — used on quiet text links in
+     the footer and editorial copy, where an underline appearing all at once
+     looks like a page error. */
+  .underline-grow {
+    position: relative;
+  }
+
+  .underline-grow::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    bottom: -3px;
+    height: 1px;
+    width: 100%;
+    background: currentColor;
+    transform: scaleX(0);
+    transform-origin: left center;
+    transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  .underline-grow:hover::after,
+  .underline-grow:focus-visible::after {
+    transform: scaleX(1);
+  }
+}
