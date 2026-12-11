@@ -13,6 +13,7 @@
  *   pnpm catalogue:import                # upload + write (re-runnable, idempotent)
  *   pnpm catalogue:import --skip-upload  # reuse the URLs already in the manifest
  *   pnpm catalogue:import --purge-demo   # also delete products that are not in the catalogue
+ *   pnpm catalogue:import --purge-only   # run only the purge (no photography needed)
  *   pnpm catalogue:import --only=slug-a,slug-b
  *
  * Re-running is safe: public IDs and slugs are stable, so uploads overwrite in
@@ -52,7 +53,8 @@ const DELIVERY = "f_auto,q_auto,w_1400";
 
 const DRY_RUN = process.argv.includes("--dry-run");
 const SKIP_UPLOAD = process.argv.includes("--skip-upload");
-const PURGE_DEMO = process.argv.includes("--purge-demo");
+const PURGE_ONLY = process.argv.includes("--purge-only");
+const PURGE_DEMO = PURGE_ONLY || process.argv.includes("--purge-demo");
 const ONLY = (process.argv.find((a) => a.startsWith("--only=")) || "").replace("--only=", "").split(",").filter(Boolean);
 
 type Manifest = Record<string, { publicId: string; url: string; bytes: number }>;
@@ -306,16 +308,27 @@ async function purgeDemoProducts(): Promise<void> {
   }
   console.log(`Purge: deleted ${deletable.length} demo product(s)${archivable.length ? `, archived ${archivable.length} with order history` : ""}.`);
 
-  // Demo collections stay (they hold no products now) but leave the navbar.
+  // Demo collections are archived, not deleted: their rows may be referenced by
+  // order history. Archiving is what takes them off the storefront — hiding them
+  // from the navbar alone left them on /collections with their stock banners.
   const keepCollections = CATALOGUE_COLLECTIONS.map((c) => c.slug);
   const hidden = await db.collection.updateMany({
     where: { slug: { notIn: keepCollections } },
-    data: { showInNav: false },
+    data: { showInNav: false, isArchived: true },
   });
-  if (hidden.count) console.log(`Purge: hid ${hidden.count} demo collection(s) from the navbar.`);
+  if (hidden.count) console.log(`Purge: archived ${hidden.count} demo collection(s).`);
 }
 
 async function main(): Promise<void> {
+  if (PURGE_ONLY) {
+    // No photography is touched, so this runs anywhere the database is reachable
+    // — including against production, where the originals are not checked out.
+    await purgeDemoProducts();
+    const [products, media] = await Promise.all([db.product.count({ where: { isArchived: false } }), db.productMedia.count()]);
+    console.log(`Done: ${products} live product(s), ${media} photograph(s) attached.`);
+    return;
+  }
+
   await resolveSourceDir();
   console.log(`Photography source: ${path.relative(ROOT, SOURCE_DIR) || SOURCE_DIR}`);
   await validateMapping();

@@ -60,11 +60,13 @@ export async function POST(req: NextRequest) {
     }
 
     // 2. Fetch product and variant from DB
+    /** Set only when the database could not be reached, never when it answers "no such piece". */
+    let databaseUnreachable = false;
     try {
       if (productId || slug) {
         const foundProduct = await db.product.findUnique({
-          where: productId ? { id: productId } : { slug },
-          include: { variants: true },
+          where: productId ? { id: productId, isArchived: false } : { slug, isArchived: false },
+          include: { variants: { where: { isArchived: false } } },
         });
 
         if (foundProduct) {
@@ -78,19 +80,25 @@ export async function POST(req: NextRequest) {
       } else if (variantId || sku) {
         const foundVariant = await db.variant.findUnique({
           where: variantId ? { id: variantId } : { sku },
-          include: { product: { include: { variants: true } } },
+          include: { product: { include: { variants: { where: { isArchived: false } } } } },
         });
-        if (foundVariant) {
+        // An archived piece is off the storefront, so it has no policy to quote:
+        // cartValidation already refuses one at checkout, and this answer is what
+        // the product page uses to decide whether to show a Buy button at all.
+        if (foundVariant && !foundVariant.isArchived && !foundVariant.product.isArchived) {
           variantRecord = foundVariant as VariantCandidate;
           productRecord = foundVariant.product as ProductCandidate;
         }
       }
     } catch {
       // DB disconnected; will use fixtures fallback
+      databaseUnreachable = true;
     }
 
-    // Fallback to fixtures if DB query did not find it
-    if (!productRecord || !variantRecord) {
+    // Fixtures stand in only for a database we could not reach. A piece the
+    // database does not have (or has archived) is a 404 — evaluating a policy
+    // for a demo piece would answer for something the house does not sell.
+    if (databaseUnreachable && (!productRecord || !variantRecord)) {
       const fixtureProduct = FIXTURE_PRODUCTS.find(
         (p) => p.id === productId || p.slug === slug || p.variants.some((v) => v.id === variantId || v.sku === sku)
       );

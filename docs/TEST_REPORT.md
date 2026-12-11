@@ -512,3 +512,39 @@ Collection and category listings now open with a banner carrying the name, stand
 End-to-end against `next dev` and the dev database: `POST /api/admin/collections` as MANAGER → 201 with the derived slug; the new collection reached the navbar props on an unrelated page (`/faqs`) immediately, proving the tag revalidation; `PATCH /api/admin/products/<id>` with `collectionSlugs` → `/collections/<slug>` listed the piece and reported "1 piece"; `DELETE` removed it and the product tags. Verification rows were deleted afterwards; the four seeded collections are unchanged.
 
 **Note for deploy.** `prisma db push` has been run against the local database only. The production database needs the same push (or a migration) before this ships, otherwise every collection read fails on the missing `showInNav` column.
+
+---
+
+### 1.20 Stock photography removed — only the house's own images remain (2026-12-11)
+
+**Why.** The real Jaipur photography (96 pieces, `scripts/local-catalogue.ts`) has been live since 2026-11-30, but Unsplash stock shots were still being served from four places. Every image the storefront can show now resolves to `chudiwalas/products/<slug>/<n>.jpg` — the house's own photographs.
+
+**Code.**
+- `src/lib/fixtures/products.ts` — the DB-unreachable fallback carried 4 collection banners and 15 product photos from `chudiwalas/catalogue/photo-*` (Unsplash re-uploads). All repointed at house photography through a `P(slug, width, frame)` helper. Five alt texts that promised a "model hand view", "lifestyle" or "enamel reverse" shot we do not have were reworded to "second view".
+- `src/app/about/page.tsx` — hero and atelier images were stock; now `zamurrud-emerald-cascade-necklace/1` and `carved-amethyst-tourmaline-suite/2`. The second alt said "The Chudiwalas atelier in Jaipur" over a photograph of a piece, not the workshop — reworded.
+- `src/app/(demo)/jewellery-box/page.tsx` — the three gift boxes showed `public/products/*.webp` demo shots. Now three real pieces (polki chandbali, emerald teardrops, carved emerald elephant brooch), with titles, captions and collection links corrected to match the pieces and to existing collection slugs (`/collections/solitaire` and `/collections/brooches` did not exist).
+- Deleted: `src/components/ui/demo.tsx` and its root shim `components/ui/demo.tsx` (an unused `HoverRevealCards` showcase holding 4 stock images — `src/components/ui/cards.tsx` itself is kept but now has no importer), `public/products/{polki-drop,polki-jhumka,emerald-brooch}.webp`, and `public/aurum-atelier-review.html` (old-brand static mock with 20 Unsplash images, served publicly at `/aurum-atelier-review.html`; the root copy of the file is kept).
+
+**Database.** `getCollections()` returns every non-archived collection, so the four old demo collections (`royal-polki-heritage`, `solitaire-haute-joaillerie`, `bridal-connoisseur`, `everyday-fine-jewellery`) were still on the homepage and `/collections` with their stock banners — `--purge-demo` had only taken them out of the navbar. `purgeDemoProducts()` now archives them as well, and a new `--purge-only` flag runs the purge alone, with no photography on disk, so it can be pointed at production.
+
+**Evidence.** `tsc --noEmit` 0 errors; `next lint` clean; vitest **234 passed / 5 skipped (37 files)**. `pnpm catalogue:import --purge-only` against the dev database: archived 1 demo product (18 order items, so archived not deleted) and 4 demo collections → 96 live products, 114 photographs. Database re-scan: 7 live collections and 112 live product photos, **0** with a non-house URL. All 33 Cloudinary URLs the code now references were fetched: every one HTTP 200. Against `next dev`: `/`, `/about`, `/collections`, `/shop`, `/jewellery-box` all HTTP 200 with **0** stock-image references in the HTML (308, 36, 76, 185 and 43 house-image references respectively); `/aurum-atelier-review.html` now 404.
+
+**Note for deploy.** Production is a separate database and still holds the four demo collections. Run `DATABASE_URL=<production> pnpm catalogue:import --purge-only` before or just after this ships, otherwise the demo collections keep serving stock banners on the live site.
+
+---
+
+### 1.21 Fixtures are a DB-unreachable fallback only (2026-12-11)
+
+**Why.** The fixtures were reached on two different conditions: a database we could not *reach*, and a database that answered *"nothing"*. The second one leaked demo pieces onto a healthy site — archiving a row or searching for a term the house does not stock summoned the demo catalogue instead. After §1.20 those phantom pieces carry real photography, which makes a fake title and price look more credible, not less.
+
+**What leaked.**
+- `/collections/royal-polki-heritage`, `/products/heritage-polki-emerald-choker` — archived rows returned `null` from the query, and the fixture with the same slug was served in their place, so archiving never took a piece off the site.
+- `/shop?search=<term>` — `getCatalogueProducts()` treated an empty result as a failure. A search the real catalogue could not match fell through to the fixtures and the same search was re-run against them, so "solitaire" or "nizam" listed demo pieces the house does not sell.
+- `getCollections()` — an owner who archived every collection would have got the four demo shelves back rather than an empty page.
+- `POST /api/policy/evaluate` — quoted a purchase policy for a fixture piece whenever the database had no such row.
+
+**Fix.** In `src/lib/catalogue.ts` (`getCollections`, `getCollectionBySlug`, `getProductBySlug`, `getCatalogueProducts`) and `src/app/api/policy/evaluate/route.ts`, the fixture branch moved inside the `catch`. A successful query is now the answer, empty or not: a missing or archived piece is a 404, an unmatched filter is an empty listing. `getCatalogueProducts()` carries an explicit `databaseUnreachable` flag because its fixture branch runs after the try block. The DB-offline resilience is unchanged — that is still exactly what the `catch` serves, and it is the path the whole test suite runs on. `getActiveOffers()`, `queryNavCollections()`, both admin routes and `cartValidation.ts` were already correct (fixtures in `catch`, or behind `isDemoMode()`).
+
+**One real bug found while verifying.** `POST /api/policy/evaluate` filtered neither archived products nor archived variants, so it answered `canPurchase: true` for the archived demo choker — from the database, not the fixtures (the old seed wrote fixture ids as real rows). Both queries now exclude archived products and variants. Purchase itself was never exposed: `cartValidation.ts:187` already refuses an archived variant or product, and this endpoint is what the product page reads to decide whether to render a Buy button at all.
+
+**Evidence.** `tsc --noEmit` 0 errors; `next lint` clean; vitest **234 passed / 5 skipped (37 files)** — the suite points Prisma at a closed port, so every fixture fallback is still exercised and `tests/unit/catalogue.test.ts` still resolves `royal-polki-heritage` from fixtures. Against `next dev` + the dev database: `/collections/royal-polki-heritage`, `/collections/bridal-connoisseur`, `/collections/solitaire-haute-joaillerie` and `/products/heritage-polki-emerald-choker` now **404** (all were 200); `/`, `/collections`, `/collections/emerald-atelier`, `/shop`, `/products/emerald-octagon-cocktail-ring`, `/about`, `/jewellery-box` all still **200**; `/shop?search=solitaire`, `?search=nizam`, `?search=polki` return **no** fixture titles. `POST /api/policy/evaluate`: `{"variantId":"var-boundary-equal"}` and `{"slug":"heritage-polki-emerald-choker"}` → **404** `{"error":"Product or variant not found in catalogue"}` (both were 200 with `canPurchase: true`); `{"slug":"emerald-octagon-cocktail-ring"}` and `{"sku":"CW-RG-010-01"}` → **200** with the live variant.

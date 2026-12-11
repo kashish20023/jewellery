@@ -4,6 +4,11 @@ import Link from "next/link";
 import { JewelleryBox } from "@/components/jewellery-box/JewelleryBox";
 import { constructMetadata } from "@/lib/seo";
 
+/* The house's own photography, served from Cloudinary by
+   scripts/import-local-catalogue.ts. */
+const P = (slug: string, width: number, frame = 1) =>
+  `https://res.cloudinary.com/b3ddq6fp/image/upload/f_auto,q_auto,w_${width}/chudiwalas/products/${slug}/${frame}.jpg`;
+
 export const metadata: Metadata = constructMetadata({
   title: "Interactive Jewellery Gift Box Experience",
   description:
@@ -44,22 +49,22 @@ export default function JewelleryBoxDemoPage() {
           <div className="w-full">
             <JewelleryBox
               number="NO. 01"
-              title="Polki Pair"
+              title="Polki Chandbali"
               monogram="P"
               tagline="Timeless Elegance"
               image={{
-                src: "https://res.cloudinary.com/b3ddq6fp/image/upload/v1795255331/chudiwalas/site/products/polki-jhumka.webp",
-                alt: "Polki jhumka earrings",
-                href: "/collections/polki",
+                src: P("polki-pink-sapphire-chandbali", 1200),
+                alt: "Pink sapphire and polki chandbali earrings",
+                href: "/collections/polki-and-rose-cut",
               }}
             />
           </div>
           <div className="text-center mt-3 space-y-1">
             <h3 className="font-serif text-sm font-medium text-[#1A1A1A]">
-              Polki Pair
+              Polki Chandbali
             </h3>
             <p className="text-[11px] text-stone-500">
-              Handcrafted 22K Jadau Jhumkas
+              Pink sapphire and uncut polki chandbali
             </p>
           </div>
         </div>
@@ -69,22 +74,22 @@ export default function JewelleryBoxDemoPage() {
           <div className="w-full">
             <JewelleryBox
               number="NO. 02"
-              title="Solitaire"
-              monogram="S"
+              title="Emerald Drops"
+              monogram="E"
               tagline="Quiet Brilliance"
               image={{
-                src: "https://res.cloudinary.com/b3ddq6fp/image/upload/v1795255330/chudiwalas/site/products/polki-drop.webp",
-                alt: "Polki drop earring",
-                href: "/collections/solitaire",
+                src: P("emerald-black-enamel-teardrop-earrings", 1200),
+                alt: "Emerald and black enamel teardrop earrings",
+                href: "/collections/emerald-atelier",
               }}
             />
           </div>
           <div className="text-center mt-3 space-y-1">
             <h3 className="font-serif text-sm font-medium text-[#1A1A1A]">
-              Solitaire
+              Emerald Drops
             </h3>
             <p className="text-[11px] text-stone-500">
-              Certified Natural Solitaire Drop
+              Emerald teardrops on black enamel
             </p>
           </div>
         </div>
@@ -94,22 +99,22 @@ export default function JewelleryBoxDemoPage() {
           <div className="w-full">
             <JewelleryBox
               number="NO. 03"
-              title="Brooch"
+              title="Carved Brooch"
               monogram="B"
               tagline="Garden of Gems"
               image={{
-                src: "https://res.cloudinary.com/b3ddq6fp/image/upload/v1795255329/chudiwalas/site/products/emerald-brooch.webp",
-                alt: "Emerald aur ruby flower brooch",
-                href: "/collections/brooches",
+                src: P("carved-emerald-elephant-brooch", 1200),
+                alt: "Carved emerald elephant brooch",
+                href: "/collections/carved-gemstones",
               }}
             />
           </div>
           <div className="text-center mt-3 space-y-1">
             <h3 className="font-serif text-sm font-medium text-[#1A1A1A]">
-              Brooch
+              Carved Brooch
             </h3>
             <p className="text-[11px] text-stone-500">
-              Emerald & Ruby Floral Statement
+              Hand-carved emerald elephant
             </p>
           </div>
         </div>

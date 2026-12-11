@@ -11,9 +11,14 @@ export const metadata = constructMetadata({
   path: "/about",
 });
 
+/* The house's own photography, served from Cloudinary by
+   scripts/import-local-catalogue.ts. */
+const P = (slug: string, width: number, frame = 1) =>
+  `https://res.cloudinary.com/b3ddq6fp/image/upload/f_auto,q_auto,w_${width}/chudiwalas/products/${slug}/${frame}.jpg`;
+
 const IMG = {
-  hero: "https://res.cloudinary.com/b3ddq6fp/image/upload/f_auto,q_auto,w_1800/v1795259008/chudiwalas/catalogue/photo-1515562141207-7a88fb7ce338.jpg",
-  bench: "https://res.cloudinary.com/b3ddq6fp/image/upload/f_auto,q_auto,w_1400/v1795259018/chudiwalas/catalogue/photo-1599643478518-a784e5dc4c8f.jpg",
+  hero: P("zamurrud-emerald-cascade-necklace", 1800),
+  bench: P("carved-amethyst-tourmaline-suite", 1400, 2),
 };
 
 const COMPARE = [
@@ -30,7 +35,7 @@ export default function AboutPage() {
       {/* Hero */}
       <section className="max-w-8xl mx-auto px-4 sm:px-6 lg:px-8 pt-6">
         <div className="relative overflow-hidden rounded-xl bg-ivory-tile aspect-[16/9] lg:aspect-[21/9]">
-          <ImageWithFallback src={IMG.hero} alt="Chudiwalas jewellery from the Jaipur atelier" fallbackTitle="Chudiwalas" fill priority sizes="100vw" className="object-cover object-center" />
+          <ImageWithFallback src={IMG.hero} alt="Zamurrud emerald cascade necklace from the Chudiwalas bench in Jaipur" fallbackTitle="Chudiwalas" fill priority sizes="100vw" className="object-cover object-center" />
           <div className="absolute inset-0 bg-gradient-to-t from-charcoal-950/55 via-charcoal-950/10 to-transparent sm:bg-gradient-to-r" aria-hidden="true" />
           <div className="absolute inset-0 flex flex-col justify-end sm:justify-center p-6 sm:p-12 lg:p-16">
             <div className="max-w-lg text-white">
@@ -89,7 +94,7 @@ export default function AboutPage() {
       <section className="max-w-8xl mx-auto px-4 sm:px-6 lg:px-8 pt-14 sm:pt-20 pb-6">
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 lg:gap-14 items-center bg-ivory-tile rounded-xl overflow-hidden">
           <div className="relative aspect-[4/3] lg:aspect-auto lg:h-full min-h-[280px]">
-            <ImageWithFallback src={IMG.bench} alt="The Chudiwalas atelier in Jaipur" fallbackTitle="Jaipur atelier" fill sizes="(max-width: 1024px) 100vw, 50vw" className="object-cover object-center" />
+            <ImageWithFallback src={IMG.bench} alt="A carved amethyst and tourmaline suite made on the Jaipur bench" fallbackTitle="Jaipur atelier" fill sizes="(max-width: 1024px) 100vw, 50vw" className="object-cover object-center" />
           </div>
           <div className="p-6 sm:p-10 lg:pr-14">
             <h2 className="text-2xl sm:text-3xl font-semibold text-charcoal-950 leading-tight">See it in Jaipur, or on a video call.</h2>

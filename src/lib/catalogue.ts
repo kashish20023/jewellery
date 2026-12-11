@@ -44,27 +44,27 @@ export async function getCollections(): Promise<PublicCollectionDto[]> {
       orderBy: { displayOrder: "asc" },
     });
 
-    if (collections.length > 0) {
-      return collections.map((c) => toPublicCollectionDto(c, c._count.products));
-    }
+    // An empty list is an answer, not a failure. The fixtures stand in only for
+    // a database we could not reach — an owner who archives every collection
+    // gets an empty /collections page, not the demo shelves.
+    return collections.map((c) => toPublicCollectionDto(c, c._count.products));
   } catch (err) {
     // Graceful fallback to deterministic fixtures if DB is disconnected/initializing
     console.warn("Database unavailable; loading collections from fixtures.", err);
+    return FIXTURE_COLLECTIONS.map((c) => {
+      const count = FIXTURE_PRODUCTS.filter((p) => p.collectionSlugs.includes(c.slug)).length;
+      return toPublicCollectionDto(
+        {
+          id: c.slug,
+          slug: c.slug,
+          title: c.title,
+          description: c.description,
+          bannerImageUrl: c.bannerImageUrl,
+        },
+        count
+      );
+    });
   }
-
-  return FIXTURE_COLLECTIONS.map((c) => {
-    const count = FIXTURE_PRODUCTS.filter((p) => p.collectionSlugs.includes(c.slug)).length;
-    return toPublicCollectionDto(
-      {
-        id: c.slug,
-        slug: c.slug,
-        title: c.title,
-        description: c.description,
-        bannerImageUrl: c.bannerImageUrl,
-      },
-      count
-    );
-  });
 }
 
 /**
@@ -81,9 +81,8 @@ export async function getCollectionBySlug(slug: string): Promise<PublicCollectio
       },
     });
 
-    if (collection) {
-      return toPublicCollectionDto(collection, collection._count.products);
-    }
+    // The query answered: a missing or archived row means 404, not a fixture.
+    return collection ? toPublicCollectionDto(collection, collection._count.products) : null;
   } catch (err) {
     console.warn(`Database unavailable; fetching collection ${slug} from fixtures.`, err);
   }
@@ -142,9 +141,8 @@ export async function getProductBySlug(slug: string): Promise<PublicProductDto |
       },
     });
 
-    if (product) {
-      return toPublicProductDto(product as unknown as RawProduct, storeSettings);
-    }
+    // The query answered: a missing or archived piece means 404, not a fixture.
+    return product ? toPublicProductDto(product as unknown as RawProduct, storeSettings) : null;
   } catch (err) {
     console.warn(`Database unavailable; fetching product ${slug} from fixtures.`, err);
   }
@@ -162,6 +160,8 @@ export async function getCatalogueProducts(
   filters: CatalogueFilters = {}
 ): Promise<PublicProductDto[]> {
   let products: PublicProductDto[] = [];
+  /** Set only when the database could not be reached, never when it returns nothing. */
+  let databaseUnreachable = false;
   const storeSettings = await getPublicStoreSettings();
 
   try {
@@ -206,15 +206,17 @@ export async function getCatalogueProducts(
       orderBy: [{ createdAt: "desc" }, { id: "asc" }],
     });
 
-    if (dbProducts.length > 0) {
-      products = dbProducts.map((p) => toPublicProductDto(p as unknown as RawProduct, storeSettings));
-    }
+    products = dbProducts.map((p) => toPublicProductDto(p as unknown as RawProduct, storeSettings));
   } catch (err) {
     console.warn("Database query failed; filtering from deterministic fixtures.", err);
+    databaseUnreachable = true;
   }
 
-  // Fallback to in-memory fixtures if database yields empty or failed
-  if (products.length === 0) {
+  // Fixtures stand in only for a database we could not reach. A filter or search
+  // that matches nothing returns nothing: an empty result used to inject the
+  // demo pieces, so /shop?search=solitaire could list products the house does
+  // not sell.
+  if (databaseUnreachable) {
     let raw = [...FIXTURE_PRODUCTS];
 
     if (filters.collectionSlug) {
